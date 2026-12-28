@@ -59,15 +59,45 @@ git clone https://github.com/Sepideh-Adamiat/uncertainty-aware-rag.git
 cd uncertainty-aware-rag
 uv sync
 uv run uarag check                 # is Ollama running, are the models installed?
-uv run uarag ask "What is retrieval-augmented generation?"
+uv run uarag index paper.pdf       # parse, chunk and embed once (cached)
+uv run uarag ask --pdf paper.pdf "Which environment is used to evaluate the method?"
 ```
 
-Use another model with an environment variable, e.g. `UARAG_MODEL=gemma3:4b`.
+Example output:
+
+```text
+The Mountain Car environment is used to evaluate the method. [1][2][3]
+
+Sources:
+  [1] pp. 14-15: the proposed controller (right) for the Mountain Car environment. ...
+  [2] pp. 13-14: Inference in the Mountain Car Agent ...
+  [3] pp. 2-3: environment is shown in Fig. 1 (left), illustrating the mountain profile ...
+```
+
+A question the paper cannot answer gets *"I don't know based on the provided passages."*
+Add `--show-passages` to see every retrieved passage with its similarity score.
+
+Settings can be changed with environment variables, e.g. `UARAG_MODEL=gemma3:4b`,
+`UARAG_TOP_K=8` or `UARAG_CHUNK_WORDS=300` (see `src/uarag/config.py`).
+
+## How it is built
+
+```text
+PDF ─► pages (PyMuPDF, headers/footers removed) ─► overlapping chunks with page ranges
+    ─► embeddings (nomic-embed-text) ─► cosine search ─► prompt with numbered passages
+    ─► local LLM answer ─► citations parsed back to pages, abstention detected
+```
+
+- One small `OllamaClient` is the only code that talks to the model, so tests run without it.
+- Model responses are cached in SQLite when they are reproducible (greedy, or sampled with
+  a fixed seed): evaluation runs can be re-analysed without re-running the model.
+- The index of each PDF is cached on disk, keyed by file contents, embedding model and
+  chunk settings.
 
 ## Roadmap
 
 - [x] Project setup: packaging, tests, CI, local model client
-- [ ] Core RAG: PDF parsing, chunking, embeddings, retrieval with page citations
+- [x] Core RAG: PDF parsing, chunking, embeddings, retrieval with page citations
 - [ ] Evaluation harness on QASPER and baselines
 - [ ] Uncertainty signals, Bayesian calibration, conformal abstention, retrieve-again loop
 - [ ] Demo UI (Streamlit), API (FastAPI) and Docker Compose
